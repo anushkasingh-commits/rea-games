@@ -64,7 +64,7 @@ test("an import of a missing module names the page and importing module", () => 
   const context = { rootDir: dir, pagePath: "docs/play/demo.html" };
   const pageImport = `<script type="module">\nimport {} from "./missing-page.mjs";\n</script>\n`;
   assert.throws(() => bundleHtml(pageImport, htmlPath, context), {
-    message: "docs/play/demo.html: docs/play/demo.html imports ./missing-page.mjs, which does not exist",
+    message: "docs/play/demo.html: games/demo/ports/web/index.html imports ./missing-page.mjs, which does not exist",
   });
 
   fs.writeFileSync(path.join(portDir, "game.mjs"), 'import {} from "./consts.mjs";\n');

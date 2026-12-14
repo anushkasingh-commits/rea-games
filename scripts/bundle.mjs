@@ -45,9 +45,7 @@ function inline(dir, file, out, importer, importedPath, context) {
     src = fs.readFileSync(full, "utf8");
   } catch (error) {
     if ((error?.code !== "ENOENT" && error?.code !== "ENOTDIR") || !importer) throw error;
-    const source = path.resolve(importer) === context.htmlPath
-      ? context.pagePath
-      : path.relative(context.rootDir, importer);
+    const source = path.relative(context.rootDir, importer);
     throw new Error(`${context.pagePath}: ${source} imports ${importedPath}, which does not exist`, { cause: error });
   }
   let names;
