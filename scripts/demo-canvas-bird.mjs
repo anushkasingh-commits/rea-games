@@ -19,6 +19,11 @@ if (!Number.isInteger(EVERY) || EVERY < 1) {
   console.error(`demo-canvas-bird: every-Nth-step must be a whole number of 1 or more, got ${JSON.stringify(process.argv[4])}`);
   process.exit(2);
 }
+const requestedSteps = Number(process.argv[5] ?? 1140);
+if (!Number.isInteger(requestedSteps) || requestedSteps < 1) {
+  console.error(`demo-canvas-bird: steps must be a whole number of 1 or more, got ${JSON.stringify(process.argv[5])}`);
+  process.exit(2);
+}
 const casesDir = path.join(root, "games/canvas-bird/cases");
 const caseFile = path.join(casesDir, name + ".json");
 if (!fs.existsSync(caseFile) && !fs.existsSync(caseFile + ".gz")) {
@@ -28,7 +33,7 @@ if (!fs.existsSync(caseFile) && !fs.existsSync(caseFile + ".gz")) {
 }
 const { chromium } = loadPlaywright();
 const c = JSON.parse(fs.existsSync(caseFile) ? fs.readFileSync(caseFile, "utf8") : zlib.gunzipSync(fs.readFileSync(caseFile + ".gz")).toString("utf8"));
-const STEPS = Math.min(c.inputs.length, Number(process.argv[5] ?? 1140));
+const STEPS = Math.min(c.inputs.length, requestedSteps);
 
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rea-bird-"));
@@ -79,7 +84,7 @@ try {
   console.log(`case ${name}: ${STEPS} steps, ${labels.length} frames shown (every ${EVERY}th)`);
   console.log(`shown frames identical ${shownSame}/${labels.length}; every step's draw list identical ${stepsSame}/${STEPS}`);
   console.log(`tape: original drew ${tapeOrig.length} (first ${tapeUsed} are the ones the port used, recording has ${c.tape.length})`);
-  execFileSync("python3", [path.join(root, "scripts/compose.py"), tmp, out, "Original Canvas Bird (MIT)", "Rebuild, checked by rea-games", "frame"], { stdio: "inherit", env: { ...process.env, FPS: process.env.FPS ?? "12", WIDTH: process.env.WIDTH ?? "760" } });
+  execFileSync(process.env.PYTHON ?? "python3", [path.join(root, "scripts/compose.py"), tmp, out, "Original Canvas Bird (MIT)", "Rebuild, checked by rea-games", "frame"], { stdio: "inherit", env: { ...process.env, FPS: process.env.FPS ?? "12", WIDTH: process.env.WIDTH ?? "760" } });
   console.log("wrote", out);
 } finally {
   await Promise.allSettled([browser?.close(), sPort?.close(), orig?.close()]);

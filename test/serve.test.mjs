@@ -95,6 +95,22 @@ test("every demo script serves its pages through lib/serve.mjs, not a server of 
   }
 });
 
+test("every demo script lets PYTHON pick the Python that runs compose.py", () => {
+  assert.ok(demos.length > 0);
+  for (const f of demos) {
+    const src = fs.readFileSync(path.join(root, "scripts", f), "utf8");
+    const call = src.match(/execFileSync\(([^,]+),\s*\[[^\]]*compose\.py/);
+    assert.ok(call, `${f}: expected execFileSync(..., [...compose.py...])`);
+    let expr = call[1].trim();
+    if (/^[A-Za-z_$][\w$]*$/.test(expr)) {
+      const decl = src.match(new RegExp(`(?:const|let|var)\\s+${expr}\\s*=\\s*([^;\\n]+)`));
+      assert.ok(decl, `${f}: could not find declaration for ${expr}`);
+      expr = decl[1].trim();
+    }
+    assert.match(expr, /^process\.env\.PYTHON\b/, `${f}: compose.py runner must read process.env.PYTHON first, got ${expr}`);
+  }
+});
+
 test("every demo script reads a case that is not packed yet, and removes its temp folder", () => {
   for (const f of demos) {
     const src = fs.readFileSync(path.join(root, "scripts", f), "utf8");
@@ -160,7 +176,7 @@ test("all other case-reading demo scripts name a missing case and exit 2 before 
   }
 });
 
-test("demo scripts reject an invalid every-Nth-step before loading Playwright", () => {
+test("demo scripts reject invalid intervals and step counts before loading Playwright", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rea-demo-every-"));
   try {
     const pw = path.join(dir, "pw");
@@ -179,12 +195,16 @@ test("demo scripts reject an invalid every-Nth-step before loading Playwright", 
       ["demo-dino", "bot-late-jumper"],
       ["demo-snake", "win-tiny"],
     ]) {
-      for (const every of ["abc", "0", "-1", "1.5", "Infinity"]) {
-        const r = spawnSync(process.execPath, [path.join(root, "scripts", `${script}.mjs`), path.join(dir, "out.gif"), name, every], { cwd: root, env, encoding: "utf8" });
-        assert.equal(r.status, 2, `${script} ${every}: ${r.stderr}`);
-        assert.equal(r.stderr, `${script}: every-Nth-step must be a whole number of 1 or more, got "${every}"\n`);
-        assert.equal(r.stdout, "");
-        assert.equal(fs.existsSync(mark), false, `${script} must not load Playwright or launch a browser`);
+      const fields = script === "demo-dino" ? ["every-Nth-step"] : ["every-Nth-step", "steps"];
+      for (const field of fields) {
+        for (const value of ["abc", "0", "-1", "1.5", "Infinity"]) {
+          const args = field === "steps" ? ["1", value] : [value];
+          const r = spawnSync(process.execPath, [path.join(root, "scripts", `${script}.mjs`), path.join(dir, "out.gif"), name, ...args], { cwd: root, env, encoding: "utf8" });
+          assert.equal(r.status, 2, `${script} ${field} ${value}: ${r.stderr}`);
+          assert.equal(r.stderr, `${script}: ${field} must be a whole number of 1 or more, got "${value}"\n`);
+          assert.equal(r.stdout, "");
+          assert.equal(fs.existsSync(mark), false, `${script} must not load Playwright or launch a browser`);
+        }
       }
     }
   } finally {

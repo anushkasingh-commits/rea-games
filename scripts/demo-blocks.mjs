@@ -19,6 +19,11 @@ if (!Number.isInteger(EVERY) || EVERY < 1) {
   console.error(`demo-blocks: every-Nth-step must be a whole number of 1 or more, got ${JSON.stringify(process.argv[4])}`);
   process.exit(2);
 }
+const requestedSteps = Number(process.argv[5] ?? 760);
+if (!Number.isInteger(requestedSteps) || requestedSteps < 1) {
+  console.error(`demo-blocks: steps must be a whole number of 1 or more, got ${JSON.stringify(process.argv[5])}`);
+  process.exit(2);
+}
 // cases are stored gzipped; read in memory, nothing is written to games/blocks/cases
 const casesDir = path.join(root, "games/blocks/cases");
 const file = path.join(casesDir, name + ".json");
@@ -30,7 +35,7 @@ if (!fs.existsSync(file) && !fs.existsSync(file + ".gz")) {
 }
 const pw = loadPlaywright();
 const c = JSON.parse(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : zlib.gunzipSync(fs.readFileSync(file + ".gz")).toString("utf8"));
-const STEPS = Math.min(c.inputs.length, Number(process.argv[5] ?? 760));
+const STEPS = Math.min(c.inputs.length, requestedSteps);
 
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rea-blocks-"));
@@ -73,7 +78,7 @@ try {
   console.log(`case ${name}: ${STEPS} steps, ${labels.length} frames shown (every ${EVERY}th), biggest clear in one step: ${maxClear} rows`);
   console.log(`shown frames identical ${shownSame}/${labels.length}; every step's full state identical ${stepsSame}/${STEPS}`);
   console.log(`tape: original drew ${tapeOrig.length}, port used ${tapeUsed}, recording has ${c.tape.length}`);
-  execFileSync("python3", [path.join(root, "scripts/compose.py"), tmp, out, "Original Blocks (MIT)", "Rebuild, checked by rea-games", "frame"], { stdio: "inherit", env: { ...process.env, FPS: process.env.FPS ?? "14", WIDTH: process.env.WIDTH ?? "760" } });
+  execFileSync(process.env.PYTHON ?? "python3", [path.join(root, "scripts/compose.py"), tmp, out, "Original Blocks (MIT)", "Rebuild, checked by rea-games", "frame"], { stdio: "inherit", env: { ...process.env, FPS: process.env.FPS ?? "14", WIDTH: process.env.WIDTH ?? "760" } });
   console.log("wrote", out);
 } finally {
   await Promise.allSettled([browser?.close(), sPort?.close(), orig?.close()]);
