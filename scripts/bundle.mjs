@@ -31,7 +31,7 @@ function leftoverExport(body) {
 }
 // Each module runs in its own function scope and hands back its named exports, so two files may
 // both declare the same top-level name (the page and its logic module often both define W and H).
-function inline(dir, file, out) {
+function inline(dir, file, out, importer, importedPath, context) {
   const full = path.join(dir, file);
   const cycle = loading.indexOf(full);
   if (cycle >= 0) {
@@ -40,7 +40,16 @@ function inline(dir, file, out) {
   if (modules.has(full)) return modules.get(full);
   const mod = { id: `__mod${modules.size}` };
   modules.set(full, mod);
-  const src = fs.readFileSync(full, "utf8");
+  let src;
+  try {
+    src = fs.readFileSync(full, "utf8");
+  } catch (error) {
+    if (error?.code !== "ENOENT" || !importer) throw error;
+    const source = path.resolve(importer) === context.htmlPath
+      ? context.pagePath
+      : path.relative(context.rootDir, importer);
+    throw new Error(`${context.pagePath}: ${source} imports ${importedPath}, which does not exist`, { cause: error });
+  }
   let names;
   try {
     names = exportedNames(src);
@@ -53,7 +62,7 @@ function inline(dir, file, out) {
   // `names` are the entries of the `return { … }` below: `a`, `c: b` or `"c": b`. The exported name comes first.
   mod.names = new Set(names.map((n) => unquote(n.match(/^"(?:[^"\\]|\\.)*"|^[^:]*/)[0])));
   loading.push(full);
-  const body = stripExports(imports(src, path.dirname(full), out));
+  const body = stripExports(imports(src, path.dirname(full), out, full, context));
   loading.pop();
   const left = leftoverExport(body);
   if (left) throw new Error(`${path.relative(root, full)}: export not supported by the bundler: ${left.trim()}`);
@@ -61,9 +70,9 @@ function inline(dir, file, out) {
   return mod;
 }
 const unquote = (name) => name.replace(/^(["'])(.*)\1$/, "$2");
-function imports(src, dir, out) {
+function imports(src, dir, out, importer, context) {
   return src.replace(IMPORT, (_, indent, list, rel, trailing) => {
-    const { id, names } = inline(dir, rel, out);
+    const { id, names } = inline(dir, rel, out, importer, rel, context);
     // A plain destructure would give undefined where the browser refuses to load the module.
     const clean = list.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
     for (const item of clean.split(",")) {
@@ -75,13 +84,14 @@ function imports(src, dir, out) {
   });
 }
 // One page's html with its module script turned into a plain <script> holding every inlined module.
-export function bundleHtml(html, htmlPath) {
+export function bundleHtml(html, htmlPath, { rootDir = root, pagePath = path.relative(rootDir, htmlPath) } = {}) {
+  const context = { rootDir, pagePath, htmlPath: path.resolve(htmlPath) };
   try {
     // Published pages share the docs logo; standalone web ports carry their own copy.
     html = html.replace('<link rel="icon" href="./favicon.png">', '<link rel="icon" href="../assets/logo.png">');
     return html.replace(/<script type="module">([\s\S]*?)<\/script>/, (_, body) => {
       const mods = [];
-      const rest = imports(body, path.dirname(htmlPath), mods);
+      const rest = imports(body, path.dirname(context.htmlPath), mods, context.htmlPath, context);
       return `<script>\n(() => {\n"use strict";\n${mods.join("")}${rest}\n})();\n</script>`;
     });
   } finally {
@@ -150,9 +160,10 @@ export function bundleAll(rootDir = root, { check = false } = {}) {
     }
     let out;
     try {
-      out = bundleHtml(fs.readFileSync(htmlPath, "utf8"), htmlPath);
+      out = bundleHtml(fs.readFileSync(htmlPath, "utf8"), htmlPath, { rootDir, pagePath: page });
     } catch (e) {
-      console.error(`${page}: ${e.message}`);
+      const prefix = `${page}: `;
+      console.error(e.message.startsWith(prefix) ? e.message : `${prefix}${e.message}`);
       failed = true;
       continue;
     }

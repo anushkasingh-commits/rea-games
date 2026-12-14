@@ -56,6 +56,24 @@ test("an import of a name the module does not export stops the bundle with the m
   assert.doesNotThrow(() => bundleHtml(`<script type="module">\nimport {\n  COLS as w, // width\n  ROWS,\n} from "./mines.mjs";\n</script>\n`, page));
 });
 
+test("an import of a missing module names the page and importing module", () => {
+  const dir = tmpDir("rea-bundle-missing-");
+  const portDir = path.join(dir, "games/demo/ports/web");
+  const htmlPath = path.join(portDir, "index.html");
+  fs.mkdirSync(portDir, { recursive: true });
+  const context = { rootDir: dir, pagePath: "docs/play/demo.html" };
+  const pageImport = `<script type="module">\nimport {} from "./missing-page.mjs";\n</script>\n`;
+  assert.throws(() => bundleHtml(pageImport, htmlPath, context), {
+    message: "docs/play/demo.html: docs/play/demo.html imports ./missing-page.mjs, which does not exist",
+  });
+
+  fs.writeFileSync(path.join(portDir, "game.mjs"), 'import {} from "./consts.mjs";\n');
+  const moduleImport = `<script type="module">\nimport {} from "./game.mjs";\n</script>\n`;
+  assert.throws(() => bundleHtml(moduleImport, htmlPath, context), {
+    message: "docs/play/demo.html: games/demo/ports/web/game.mjs imports ./consts.mjs, which does not exist",
+  });
+});
+
 const tmpDirs = [];
 after(() => {
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
@@ -168,6 +186,25 @@ test("bundleAll does not overwrite docs/play when an import cannot be inlined", 
   const { failed } = bundleAll(dir);
   assert.equal(failed, true);
   assert.equal(fs.readFileSync(existingPlay, "utf8"), "<!-- previous valid page -->\n");
+});
+
+test("bundleAll does not write docs/play when an imported module is missing", () => {
+  const dir = tmpDir("rea-bundle-missing-all-");
+  const portDir = path.join(dir, "games/demo/ports/web");
+  fs.mkdirSync(portDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "games/demo/game.json"),
+    JSON.stringify({ ports: { web: { play: "ports/web/index.html" } } })
+  );
+  fs.writeFileSync(
+    path.join(portDir, "index.html"),
+    `<script type="module">\nimport {} from "./game.mjs";\n</script>\n`
+  );
+  fs.writeFileSync(path.join(portDir, "game.mjs"), 'import {} from "./consts.mjs";\n');
+
+  const { failed } = bundleAll(dir);
+  assert.equal(failed, true);
+  assert.equal(fs.existsSync(path.join(dir, "docs/play/demo.html")), false);
 });
 
 test("bundleAll rejects a local <script src> tag and does not write docs/play", () => {
