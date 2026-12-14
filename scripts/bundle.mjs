@@ -44,7 +44,7 @@ function inline(dir, file, out, importer, importedPath, context) {
   try {
     src = fs.readFileSync(full, "utf8");
   } catch (error) {
-    if (error?.code !== "ENOENT" || !importer) throw error;
+    if ((error?.code !== "ENOENT" && error?.code !== "ENOTDIR") || !importer) throw error;
     const source = path.resolve(importer) === context.htmlPath
       ? context.pagePath
       : path.relative(context.rootDir, importer);
